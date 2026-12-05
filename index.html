@@ -287,7 +287,7 @@ async function amal(a, id, k) {
 let loyihaNomlari = []; // reja formasida avval yozilgan nomlar
 // baza: o'zingiz boshqaradigan loyihalar va ishchilar. shortcut: bitta CloudStorage kalitida (~4000 belgi, ~40 loyiha), ko'paysa bo'lib saqlash kerak.
 let baza = { loyihalar: [], ishchilar: [] };
-const ROLLAR = ['Montajor', 'SMM', 'Dizayner'];
+const ROLLAR = ['SMM', 'Montajor', 'Dizayner']; // jadvallardagi tartib ham shu
 const MAYDON = { Montajor: 'montajor', SMM: 'smm', Dizayner: 'dizayner' };
 
 function datalist() {
@@ -357,13 +357,13 @@ function chizLoyihalar(main) {
     };
     const vos = h('input', { type: 'checkbox', checked: !!l.vositachi });
     vos.onchange = () => { l.vositachi = vos.checked; saqlabChiz(); };
-    return h('tr', {}, td('nomi', nomInput), td('montajor', tanlov('Montajor')),
+    return h('tr', {}, td('nomi', nomInput),
       td('smm', h('div', { className: 'yon' }, tanlov('SMM'), h('label', { className: 'belgi', title: 'SMM emas, vositachi' }, vos, 'vos.'))),
-      td('dizayner', tanlov('Dizayner')),
+      td('montajor', tanlov('Montajor')), td('dizayner', tanlov('Dizayner')),
       td('amal', Object.assign(h('button', { title: 'Yuqoriga' }, '▲'), { onclick: surish(-1) }),
         Object.assign(h('button', { title: 'Pastga' }, '▼'), { onclick: surish(1) }), ochir));
   });
-  main.append(baza.loyihalar.length ? jadval(['Loyiha', 'Montajor', 'SMM', 'Dizayner', ''], loyihaQatorlari)
+  main.append(baza.loyihalar.length ? jadval(['Loyiha', 'SMM', 'Montajor', 'Dizayner', ''], loyihaQatorlari)
     : h('div', { className: 'bosh' }, 'Hali loyiha yo‘q'));
 
   // --- Ishchilar ---
@@ -379,7 +379,8 @@ function chizLoyihalar(main) {
   };
   main.append(f2);
 
-  const ishchiQatorlari = baza.ishchilar.map((x, i) => {
+  // Rol bo'yicha guruhlab ko'rsatiladi (sort barqaror: rol ichida qo'shilgan tartib qoladi)
+  const ishchiQatorlari = [...baza.ishchilar].sort((a, b) => ROLLAR.indexOf(a.rol) - ROLLAR.indexOf(b.rol)).map(x => {
     const maydon = MAYDON[x.rol];
     const uning = baza.loyihalar.filter(l => l[maydon] === x.id).map(l => l.nom);
     const ismInput = h('input', { value: x.ism });
@@ -388,7 +389,7 @@ function chizLoyihalar(main) {
     ochir.onclick = async () => {
       if (!(await sora(`${x.ism} o‘chirilsinmi? Uning loyihalari "tanlanmagan" bo‘lib qoladi.`))) return;
       baza.loyihalar.forEach(l => { if (l[maydon] === x.id) l[maydon] = ''; });
-      baza.ishchilar.splice(i, 1);
+      baza.ishchilar.splice(baza.ishchilar.indexOf(x), 1);
       saqlabChiz();
     };
     const tgInput = h('input', { value: x.tg ? '@' + x.tg : '', placeholder: '@username' });
