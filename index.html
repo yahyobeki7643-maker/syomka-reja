@@ -2,7 +2,7 @@
 <html lang="uz">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><!-- maximum-scale: iOS jadvaldagi 14px maydonlarga bosganda kattalashtirmasin -->
 <title>Syomka rejasi</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
@@ -16,7 +16,7 @@
   [hidden] { display: none !important; }
   body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: var(--fon); color: var(--matn); font-size: 14px; padding-bottom: 90px; }
   button { font: inherit; cursor: pointer; color: var(--matn); }
-  header { position: sticky; top: 0; z-index: 5; background: var(--karta); padding: 8px 10px 0; border-bottom: 1px solid var(--chiziq); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--karta); padding: 8px 10px; border-bottom: 1px solid var(--chiziq); }
   .qator1 { display: flex; align-items: center; gap: 6px; }
   #hafta { flex: 1; text-align: center; font-weight: 800; font-size: 16px; }
   header button { background: var(--fon); border: 1px solid var(--chiziq); border-radius: 10px; padding: 6px 10px; }
@@ -61,33 +61,66 @@
   .oy .qator { margin-top: 2px; padding: 2px 3px; border-left: 2px solid var(--pushti); line-height: 1.2; }
   .oy .qator .vaqt { font-weight: 800; color: var(--kok); }
   .oy .qator.bajarildi { text-decoration: line-through; opacity: .45; }
-  main.royxat { grid-template-columns: 1fr; }
+  /* Oy: to'r ko'rinishidagi kalendar */
+  main.oy { gap: 1px; padding: 0; background: var(--chiziq); border-bottom: 1px solid var(--chiziq); }
+  .oy .sarlavha { background: var(--karta); padding: 5px 0; }
+  .oy .kun { border: 0; border-radius: 0; }
+  .oy .kun.bugun { box-shadow: inset 0 0 0 2px var(--pushti); }
+  /* Hafta: kunlar ro'yxati (chapda sana, o'ngda rejalar) */
+  main.hafta, main.royxat { grid-template-columns: 1fr; max-width: 760px; margin: 0 auto; }
+  main.hafta { gap: 0; }
+  .hafta .kun { display: grid; grid-template-columns: 44px 1fr; gap: 10px; background: none; border: 0; border-bottom: 1px solid var(--chiziq); border-radius: 0; padding: 10px 2px; }
+  .hafta .kun h2 { flex-direction: column; gap: 0; align-self: start; }
+  .hafta .kun h2::before { display: none; }
+  .hafta .kun h2 b { font-size: 20px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; }
+  .hafta .kun h2 span { font-size: 11px; color: var(--xira); text-transform: uppercase; }
+  .hafta .kun.bugun { box-shadow: none; }
+  .hafta .kun.bugun h2 b { background: var(--grad); color: #fff; }
+  .hafta .kun.bugun h2 span { color: var(--pushti); }
+  .hafta .kun.bosh-kun { padding: 6px 2px; border-style: solid; }
+  .hafta .kun.bosh-kun h2 b { font-size: 15px; height: 26px; color: var(--xira); }
+  .hafta .rejalar { min-width: 0; }
+  .hafta .rejalar .reja { background: var(--karta); }
+  .hafta .rejalar .reja:first-child { margin-top: 0; }
+  .hafta .rejalar:empty::after { content: 'Bo‘sh'; color: var(--xira); font-size: 12px; line-height: 26px; }
+  /* Loyihalar va ishchilar: jadval */
   main.royxat form { margin: 0; }
-  main.royxat h3 { margin: 10px 2px 0; font-size: 12px; color: var(--lavanda); text-transform: uppercase; letter-spacing: .5px; font-weight: 800; }
-  .rangli { border-left: 4px solid var(--pushti); }
-  .ishchi { border-left: 4px solid var(--kok); }
-  .ishchi.smm { border-left-color: var(--lavanda); }
-  .tanlovlar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
-  .tanlovlar label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; color: var(--xira); }
-  .tanlovlar select { font-size: 16px; font-weight: 700; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--chiziq); background: var(--fon); color: var(--kok); width: 100%; color-scheme: dark; }
-  .tanlovlar label.smm select { color: var(--lavanda); }
-  .tanlovlar label.dizayner select { color: var(--och-pushti); }
-  .ishchi.dizayner { border-left-color: var(--och-pushti); }
-  .ishchi.dizayner input.nom, .ishchi.dizayner .izoh b { color: var(--och-pushti); }
-  input.tg { font-size: 14px; border: 0; background: transparent; color: var(--kok); width: 100%; padding: 0 0 4px; }
-  .belgi { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--xira); }
+  main.royxat h3 { margin: 14px 2px 0; font-size: 12px; color: var(--lavanda); text-transform: uppercase; letter-spacing: .5px; font-weight: 800; }
+  form.qosh { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
+  form.qosh input { flex: 1 1 120px; width: auto; min-width: 0; }
+  form.qosh select { width: auto; }
+  form.qosh .asosiy { padding: 0 16px; font-size: 18px; }
+  .qobiq { overflow-x: auto; border: 1px solid var(--chiziq); border-radius: 12px; background: var(--karta); }
+  .jadval { border-collapse: collapse; width: 100%; min-width: 540px; }
+  .jadval th { text-align: left; font-size: 11px; color: var(--xira); font-weight: 800; padding: 7px 6px; border-bottom: 1px solid var(--chiziq); text-transform: uppercase; }
+  .jadval td { padding: 2px 4px; border-bottom: 1px solid var(--chiziq); vertical-align: middle; }
+  .jadval tr:last-child td { border-bottom: 0; }
+  .jadval tbody tr:hover td { background: rgba(255, 255, 255, .03); }
+  .jadval .nomi { position: sticky; left: 0; z-index: 1; background: var(--karta); min-width: 130px; border-right: 1px solid var(--chiziq); }
+  .jadval input, .jadval select { font: inherit; font-size: 14px; font-weight: 700; padding: 5px 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; width: 100%; color-scheme: dark; }
+  .jadval select { min-width: 96px; }
+  .jadval input:focus, .jadval select:hover, .jadval select:focus { border-color: var(--chiziq); background: var(--fon); outline: 0; }
+  .jadval .nomi input { color: var(--pushti); font-weight: 800; }
+  .jadval .montajor select, .jadval .montajor b { color: var(--kok); }
+  .jadval .smm select, .jadval .smm b { color: var(--lavanda); }
+  .jadval .dizayner select, .jadval .dizayner b { color: var(--och-pushti); }
+  .jadval .ishchi-nom input { color: var(--matn); }
+  .jadval .tgcell input { color: var(--kok); font-weight: 500; }
+  .jadval .ularning { font-size: 12px; color: var(--xira); min-width: 160px; }
+  .jadval .amal { white-space: nowrap; width: 1%; }
+  .jadval .amal button { background: none; border: 0; padding: 4px 5px; color: var(--xira); }
+  .jadval .amal button:last-child { color: var(--pushti); }
+  .belgi { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--xira); white-space: nowrap; }
+  .yon { display: flex; align-items: center; gap: 2px; }
+  details { background: var(--karta); border: 1px solid var(--chiziq); border-radius: 12px; margin-top: 14px; }
+  details summary { padding: 10px; cursor: pointer; font-size: 12px; font-weight: 800; color: var(--lavanda); text-transform: uppercase; letter-spacing: .5px; }
+  details form { border: 0; }
   textarea { font: inherit; font-size: 16px; width: 100%; grid-column: 1 / -1; padding: 8px 10px; border: 1px solid var(--chiziq); border-radius: 10px; background: var(--fon); color: var(--matn); }
-  input.nom { font-size: 16px; font-weight: 800; border: 0; background: transparent; color: var(--pushti); width: 100%; padding: 2px 0; }
-  .ishchi input.nom { color: var(--kok); }
-  .ishchi.smm input.nom { color: var(--lavanda); }
-  .kun .pastki { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
-  .kun .pastki .izoh { flex: 1; }
-  .kun .pastki button { background: var(--fon); border: 1px solid var(--chiziq); border-radius: 8px; padding: 3px 10px; }
-  .izoh { font-size: 12px; color: var(--xira); }
-  .izoh b { color: var(--kok); }
-  .ishchi.smm .izoh b { color: var(--lavanda); }
   .bosh { font-size: 13px; text-align: center; padding: 10px; color: var(--xira); }
-  #plus { position: fixed; right: 16px; bottom: 20px; width: 56px; height: 56px; border-radius: 50%; border: 0; font-size: 30px; line-height: 1; color: #fff; background: var(--grad); box-shadow: 0 6px 18px rgba(221, 42, 123, .45); z-index: 6; }
+  /* Pastki tab-panel (ilova kabi) */
+  nav.tablar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--karta); border-top: 1px solid var(--chiziq); padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
+  .tablar button { border-radius: 10px; padding: 9px 0; font-weight: 700; }
+  #plus { position: fixed; right: 16px; bottom: calc(70px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; border: 0; font-size: 30px; line-height: 1; color: #fff; background: var(--grad); box-shadow: 0 6px 18px rgba(221, 42, 123, .45); z-index: 6; }
 </style>
 </head>
 <body>
@@ -98,12 +131,12 @@
     <button id="keyingi">▶</button>
     <button id="buHafta">Bugun</button>
   </div>
-  <nav class="tablar">
-    <button data-r="hafta">Hafta</button>
-    <button data-r="oy">Oy</button>
-    <button data-r="loyiha">Loyihalar</button>
-  </nav>
 </header>
+<nav class="tablar">
+  <button data-r="hafta">Hafta</button>
+  <button data-r="oy">Oy</button>
+  <button data-r="loyiha">Loyihalar</button>
+</nav>
 
 <form id="forma" hidden>
   <select name="kun" required></select>
@@ -186,7 +219,7 @@ async function chiz() {
   if (rejim !== 'hafta') forma.hidden = true;
   ['oldingi', 'keyingi', 'buHafta'].forEach(id => document.getElementById(id).style.visibility = rejim === 'loyiha' ? 'hidden' : '');
   const main = document.getElementById('kunlar');
-  main.className = { oy: 'oy', loyiha: 'royxat' }[rejim] || '';
+  main.className = { oy: 'oy', loyiha: 'royxat' }[rejim] || 'hafta';
 
   if (rejim === 'loyiha') {
     try { await bazaOqi(); } catch (e) { ayt('Loyihalarni o‘qib bo‘lmadi: ' + e); return; }
@@ -220,8 +253,9 @@ async function chiz() {
     const rejalar = tartib(malumot[k]);
     div.className = 'kun' + (sanaStr(d) === bugun ? ' bugun' : '') + (oyda && d.getMonth() !== oy.getMonth() ? ' boshqa' : '') +
       (!oyda && !rejalar.length ? ' bosh-kun' : '');
-    div.innerHTML = oyda ? `<h2>${d.getDate()}</h2>` : `<h2>${KUNLAR[i]} <small>${rejalar.length ? rejalar.length + ' ta · ' : ''}${qisqa(d)}</small></h2>`;
-    rejalar.forEach(r => div.appendChild(rejaEl(r, k, !oyda)));
+    div.innerHTML = oyda ? `<h2>${d.getDate()}</h2>` : `<h2 title="${KUNLAR[i]}"><b>${d.getDate()}</b><span>${KUNLAR[i].slice(0, 2)}</span></h2><div class="rejalar"></div>`;
+    const ichi = oyda ? div : div.querySelector('.rejalar');
+    rejalar.forEach(r => ichi.appendChild(rejaEl(r, k, !oyda)));
     if (oyda) div.onclick = () => { haftaBoshi = dushanba(d); rejim = 'hafta'; chiz(); };
     main.appendChild(div);
   });
@@ -285,26 +319,29 @@ function chizLoyihalar(main) {
   document.getElementById('hafta').textContent = `Loyihalar: ${baza.loyihalar.length} ta`;
   main.replaceChildren();
 
+  const jadval = (sarlavhalar, qatorlar) => h('div', { className: 'qobiq' }, h('table', { className: 'jadval' },
+    h('thead', {}, h('tr', {}, ...sarlavhalar.map(t => h('th', {}, t)))), h('tbody', {}, ...qatorlar)));
+  const td = (cls, ...ichi) => h('td', { className: cls }, ...ichi);
+
   // --- Loyihalar ---
-  const nom = h('input', { placeholder: 'Yangi loyiha nomi', required: true, style: 'grid-column: 1 / -1' });
-  const f1 = h('form', {}, nom, h('button', { type: 'submit', className: 'asosiy' }, "Loyiha qo'shish"));
+  const nom = h('input', { placeholder: 'Yangi loyiha nomi', required: true });
+  const f1 = h('form', { className: 'qosh' }, nom, h('button', { type: 'submit', className: 'asosiy', title: "Loyiha qo'shish" }, '+'));
   f1.onsubmit = e => {
     e.preventDefault();
     baza.loyihalar.push({ id: yangiId(), nom: nom.value.trim(), montajor: '', smm: '', dizayner: '' });
     saqlabChiz();
   };
   main.append(f1);
-  if (!baza.loyihalar.length) main.append(h('div', { className: 'bosh' }, 'Hali loyiha yo‘q'));
 
-  baza.loyihalar.forEach((l, i) => {
-    const nomInput = h('input', { className: 'nom', value: l.nom });
+  const loyihaQatorlari = baza.loyihalar.map((l, i) => {
+    const nomInput = h('input', { value: l.nom });
     nomInput.onchange = () => { if (nomInput.value.trim()) { l.nom = nomInput.value.trim(); saqlabChiz(); } };
     const tanlov = rol => {
       const maydon = MAYDON[rol];
-      const s = h('select', {}, h('option', { value: '' }, '— tanlanmagan —'),
+      const s = h('select', { title: rol }, h('option', { value: '' }, '—'),
         ...baza.ishchilar.filter(x => x.rol === rol).map(x => h('option', { value: x.id, selected: x.id === l[maydon] }, x.ism)));
       s.onchange = () => { l[maydon] = s.value; saqlabChiz(); };
-      return h('label', { className: maydon }, rol === 'SMM' && l.vositachi ? 'Vositachi' : rol, s);
+      return s;
     };
     const surish = d => () => {
       const j = i + d;
@@ -320,21 +357,21 @@ function chizLoyihalar(main) {
     };
     const vos = h('input', { type: 'checkbox', checked: !!l.vositachi });
     vos.onchange = () => { l.vositachi = vos.checked; saqlabChiz(); };
-    const karta = h('div', { className: 'kun rangli' }, nomInput,
-      h('div', { className: 'tanlovlar' }, tanlov('Montajor'), tanlov('SMM'), tanlov('Dizayner')),
-      h('div', { className: 'pastki' }, h('span', { className: 'izoh' }, `${i + 1}-loyiha`),
-        h('label', { className: 'belgi' }, vos, 'vositachi'),
-        Object.assign(h('button', {}, '▲'), { onclick: surish(-1) }),
-        Object.assign(h('button', {}, '▼'), { onclick: surish(1) }), ochir));
-    main.append(karta);
+    return h('tr', {}, td('nomi', nomInput), td('montajor', tanlov('Montajor')),
+      td('smm', h('div', { className: 'yon' }, tanlov('SMM'), h('label', { className: 'belgi', title: 'SMM emas, vositachi' }, vos, 'vos.'))),
+      td('dizayner', tanlov('Dizayner')),
+      td('amal', Object.assign(h('button', { title: 'Yuqoriga' }, '▲'), { onclick: surish(-1) }),
+        Object.assign(h('button', { title: 'Pastga' }, '▼'), { onclick: surish(1) }), ochir));
   });
+  main.append(baza.loyihalar.length ? jadval(['Loyiha', 'Montajor', 'SMM', 'Dizayner', ''], loyihaQatorlari)
+    : h('div', { className: 'bosh' }, 'Hali loyiha yo‘q'));
 
   // --- Ishchilar ---
   main.append(h('h3', {}, `Ishchilar: ${baza.ishchilar.length} ta`));
   const ism = h('input', { placeholder: 'Ismi', required: true });
   const rol = h('select', {}, ...ROLLAR.map(r => h('option', { value: r }, r)));
-  const tgIsm = h('input', { placeholder: '@username (ixtiyoriy)', style: 'grid-column: 1 / -1' });
-  const f2 = h('form', {}, ism, rol, tgIsm, h('button', { type: 'submit', className: 'asosiy' }, "Ishchi qo'shish"));
+  const tgIsm = h('input', { placeholder: '@username' });
+  const f2 = h('form', { className: 'qosh' }, ism, rol, tgIsm, h('button', { type: 'submit', className: 'asosiy', title: "Ishchi qo'shish" }, '+'));
   f2.onsubmit = e => {
     e.preventDefault();
     baza.ishchilar.push({ id: yangiId(), ism: ism.value.trim(), rol: rol.value, tg: tgIsm.value.trim().replace(/^@/, '') });
@@ -342,10 +379,10 @@ function chizLoyihalar(main) {
   };
   main.append(f2);
 
-  baza.ishchilar.forEach((x, i) => {
+  const ishchiQatorlari = baza.ishchilar.map((x, i) => {
     const maydon = MAYDON[x.rol];
     const uning = baza.loyihalar.filter(l => l[maydon] === x.id).map(l => l.nom);
-    const ismInput = h('input', { className: 'nom', value: x.ism });
+    const ismInput = h('input', { value: x.ism });
     ismInput.onchange = () => { if (ismInput.value.trim()) { x.ism = ismInput.value.trim(); saqlabChiz(); } };
     const ochir = h('button', {}, '✖');
     ochir.onclick = async () => {
@@ -354,16 +391,15 @@ function chizLoyihalar(main) {
       baza.ishchilar.splice(i, 1);
       saqlabChiz();
     };
-    const tgInput = h('input', { className: 'tg', value: x.tg ? '@' + x.tg : '', placeholder: '@username' });
+    const tgInput = h('input', { value: x.tg ? '@' + x.tg : '', placeholder: '@username' });
     tgInput.onchange = () => { x.tg = tgInput.value.trim().replace(/^@/, ''); saqlabChiz(); };
-    const karta = h('div', { className: 'kun ishchi ' + maydon }, ismInput, tgInput,
-      h('div', {}, ...(uning.length ? uning.flatMap((n, j) => [j ? ', ' : '', h('span', { className: 'loyiha' }, n)]) : ['Loyiha biriktirilmagan'])),
-      h('div', { className: 'pastki' }, h('span', { className: 'izoh' }, h('b', {}, x.rol), ` · ${uning.length} ta loyiha`), ochir));
-    main.append(karta);
+    return h('tr', {}, td('nomi ishchi-nom', ismInput), td(maydon, h('b', {}, x.rol)), td('tgcell', tgInput),
+      td('ularning', uning.length ? h('span', {}, h('b', { className: 'loyiha' }, uning.length + ' ta: '), uning.join(', ')) : 'Loyiha yo‘q'),
+      td('amal', ochir));
   });
+  if (baza.ishchilar.length) main.append(jadval(['Ism', 'Rol', 'Telegram', 'Loyihalari', ''], ishchiQatorlari));
 
   // --- Ro'yxatni joylash ---
-  main.append(h('h3', {}, 'Ro‘yxatni joylash'));
   const matn = h('textarea', { rows: 6, placeholder: 'Ishchilar:\nBehruz | Montajor | @username\nLoyihalar:\nDialab uz | SMM: Maftuna | Montajor: Behruz' });
   const f3 = h('form', {}, matn, h('button', { type: 'submit', className: 'asosiy' }, 'Joylash'));
   f3.onsubmit = async e => {
@@ -373,7 +409,7 @@ function chizLoyihalar(main) {
     ayt(`${n.qoshildi} ta qo‘shildi, ${n.yangilandi} ta loyiha yangilandi.` + (n.xato.length ? '\nTushunilmagan qatorlar:\n' + n.xato.join('\n') : ''));
     chiz();
   };
-  main.append(f3);
+  main.append(h('details', {}, h('summary', {}, 'Ro‘yxatni joylash'), f3));
 }
 
 // Matnli ro'yxatni bazaga qo'shadi (bor bo'lsa yangilaydi, hech narsani o'chirmaydi).
