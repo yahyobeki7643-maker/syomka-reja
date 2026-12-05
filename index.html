@@ -9,7 +9,7 @@
   /* Ranglar "Majlis_loyihalar_montajorlar.pdf" dan olingan */
   :root {
     --fon: #0c0e14; --karta: #151825; --matn: #eef0f6; --xira: #8b93b3; --chiziq: rgba(108, 115, 144, .35);
-    --pushti: #ff4f9a; --kok: #5fb7ff; --lavanda: #c9a8ff;
+    --pushti: #ff4f9a; --kok: #5fb7ff; --lavanda: #c9a8ff; --och-pushti: #ff7eb6;
     --grad: linear-gradient(120deg, #8134af, #dd2a7b);
   }
   * { box-sizing: border-box; }
@@ -71,6 +71,12 @@
   .tanlovlar label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; color: var(--xira); }
   .tanlovlar select { font-size: 16px; font-weight: 700; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--chiziq); background: var(--fon); color: var(--kok); width: 100%; color-scheme: dark; }
   .tanlovlar label.smm select { color: var(--lavanda); }
+  .tanlovlar label.dizayner select { color: var(--och-pushti); }
+  .ishchi.dizayner { border-left-color: var(--och-pushti); }
+  .ishchi.dizayner input.nom, .ishchi.dizayner .izoh b { color: var(--och-pushti); }
+  input.tg { font-size: 14px; border: 0; background: transparent; color: var(--kok); width: 100%; padding: 0 0 4px; }
+  .belgi { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--xira); }
+  textarea { font: inherit; font-size: 16px; width: 100%; grid-column: 1 / -1; padding: 8px 10px; border: 1px solid var(--chiziq); border-radius: 10px; background: var(--fon); color: var(--matn); }
   input.nom { font-size: 16px; font-weight: 800; border: 0; background: transparent; color: var(--pushti); width: 100%; padding: 2px 0; }
   .ishchi input.nom { color: var(--kok); }
   .ishchi.smm input.nom { color: var(--lavanda); }
@@ -247,7 +253,8 @@ async function amal(a, id, k) {
 let loyihaNomlari = []; // reja formasida avval yozilgan nomlar
 // baza: o'zingiz boshqaradigan loyihalar va ishchilar. shortcut: bitta CloudStorage kalitida (~4000 belgi, ~40 loyiha), ko'paysa bo'lib saqlash kerak.
 let baza = { loyihalar: [], ishchilar: [] };
-const ROLLAR = ['Montajor', 'SMM'];
+const ROLLAR = ['Montajor', 'SMM', 'Dizayner'];
+const MAYDON = { Montajor: 'montajor', SMM: 'smm', Dizayner: 'dizayner' };
 
 function datalist() {
   const nomlar = [...new Set([...baza.loyihalar.map(l => l.nom), ...loyihaNomlari])];
@@ -283,7 +290,7 @@ function chizLoyihalar(main) {
   const f1 = h('form', {}, nom, h('button', { type: 'submit', className: 'asosiy' }, "Loyiha qo'shish"));
   f1.onsubmit = e => {
     e.preventDefault();
-    baza.loyihalar.push({ id: yangiId(), nom: nom.value.trim(), montajor: '', smm: '' });
+    baza.loyihalar.push({ id: yangiId(), nom: nom.value.trim(), montajor: '', smm: '', dizayner: '' });
     saqlabChiz();
   };
   main.append(f1);
@@ -293,11 +300,11 @@ function chizLoyihalar(main) {
     const nomInput = h('input', { className: 'nom', value: l.nom });
     nomInput.onchange = () => { if (nomInput.value.trim()) { l.nom = nomInput.value.trim(); saqlabChiz(); } };
     const tanlov = rol => {
-      const maydon = rol === 'SMM' ? 'smm' : 'montajor';
+      const maydon = MAYDON[rol];
       const s = h('select', {}, h('option', { value: '' }, '— tanlanmagan —'),
         ...baza.ishchilar.filter(x => x.rol === rol).map(x => h('option', { value: x.id, selected: x.id === l[maydon] }, x.ism)));
       s.onchange = () => { l[maydon] = s.value; saqlabChiz(); };
-      return h('label', { className: maydon }, rol, s);
+      return h('label', { className: maydon }, rol === 'SMM' && l.vositachi ? 'Vositachi' : rol, s);
     };
     const surish = d => () => {
       const j = i + d;
@@ -311,9 +318,12 @@ function chizLoyihalar(main) {
       baza.loyihalar.splice(i, 1);
       saqlabChiz();
     };
+    const vos = h('input', { type: 'checkbox', checked: !!l.vositachi });
+    vos.onchange = () => { l.vositachi = vos.checked; saqlabChiz(); };
     const karta = h('div', { className: 'kun rangli' }, nomInput,
-      h('div', { className: 'tanlovlar' }, tanlov('Montajor'), tanlov('SMM')),
+      h('div', { className: 'tanlovlar' }, tanlov('Montajor'), tanlov('SMM'), tanlov('Dizayner')),
       h('div', { className: 'pastki' }, h('span', { className: 'izoh' }, `${i + 1}-loyiha`),
+        h('label', { className: 'belgi' }, vos, 'vositachi'),
         Object.assign(h('button', {}, '▲'), { onclick: surish(-1) }),
         Object.assign(h('button', {}, '▼'), { onclick: surish(1) }), ochir));
     main.append(karta);
@@ -323,16 +333,17 @@ function chizLoyihalar(main) {
   main.append(h('h3', {}, `Ishchilar: ${baza.ishchilar.length} ta`));
   const ism = h('input', { placeholder: 'Ismi', required: true });
   const rol = h('select', {}, ...ROLLAR.map(r => h('option', { value: r }, r)));
-  const f2 = h('form', {}, ism, rol, h('button', { type: 'submit', className: 'asosiy' }, "Ishchi qo'shish"));
+  const tgIsm = h('input', { placeholder: '@username (ixtiyoriy)', style: 'grid-column: 1 / -1' });
+  const f2 = h('form', {}, ism, rol, tgIsm, h('button', { type: 'submit', className: 'asosiy' }, "Ishchi qo'shish"));
   f2.onsubmit = e => {
     e.preventDefault();
-    baza.ishchilar.push({ id: yangiId(), ism: ism.value.trim(), rol: rol.value });
+    baza.ishchilar.push({ id: yangiId(), ism: ism.value.trim(), rol: rol.value, tg: tgIsm.value.trim().replace(/^@/, '') });
     saqlabChiz();
   };
   main.append(f2);
 
   baza.ishchilar.forEach((x, i) => {
-    const maydon = x.rol === 'SMM' ? 'smm' : 'montajor';
+    const maydon = MAYDON[x.rol];
     const uning = baza.loyihalar.filter(l => l[maydon] === x.id).map(l => l.nom);
     const ismInput = h('input', { className: 'nom', value: x.ism });
     ismInput.onchange = () => { if (ismInput.value.trim()) { x.ism = ismInput.value.trim(); saqlabChiz(); } };
@@ -343,11 +354,59 @@ function chizLoyihalar(main) {
       baza.ishchilar.splice(i, 1);
       saqlabChiz();
     };
-    const karta = h('div', { className: 'kun ishchi ' + maydon }, ismInput,
+    const tgInput = h('input', { className: 'tg', value: x.tg ? '@' + x.tg : '', placeholder: '@username' });
+    tgInput.onchange = () => { x.tg = tgInput.value.trim().replace(/^@/, ''); saqlabChiz(); };
+    const karta = h('div', { className: 'kun ishchi ' + maydon }, ismInput, tgInput,
       h('div', {}, ...(uning.length ? uning.flatMap((n, j) => [j ? ', ' : '', h('span', { className: 'loyiha' }, n)]) : ['Loyiha biriktirilmagan'])),
       h('div', { className: 'pastki' }, h('span', { className: 'izoh' }, h('b', {}, x.rol), ` · ${uning.length} ta loyiha`), ochir));
     main.append(karta);
   });
+
+  // --- Ro'yxatni joylash ---
+  main.append(h('h3', {}, 'Ro‘yxatni joylash'));
+  const matn = h('textarea', { rows: 6, placeholder: 'Ishchilar:\nBehruz | Montajor | @username\nLoyihalar:\nDialab uz | SMM: Maftuna | Montajor: Behruz' });
+  const f3 = h('form', {}, matn, h('button', { type: 'submit', className: 'asosiy' }, 'Joylash'));
+  f3.onsubmit = async e => {
+    e.preventDefault();
+    const n = joylash(matn.value);
+    if (!(await bazaYoz())) return chiz();
+    ayt(`${n.qoshildi} ta qo‘shildi, ${n.yangilandi} ta loyiha yangilandi.` + (n.xato.length ? '\nTushunilmagan qatorlar:\n' + n.xato.join('\n') : ''));
+    chiz();
+  };
+  main.append(f3);
+}
+
+// Matnli ro'yxatni bazaga qo'shadi (bor bo'lsa yangilaydi, hech narsani o'chirmaydi).
+// "Ishchilar:" bo'limi "Loyihalar:" dan oldin kelishi kerak.
+function joylash(matn) {
+  let bolim = '', qoshildi = 0, yangilandi = 0;
+  const xato = [];
+  const rolTop = r => /^vositachi$/i.test(r) ? 'SMM' : ROLLAR.find(x => x.toLowerCase() === (r || '').toLowerCase());
+  for (const q of matn.split('\n').map(s => s.trim()).filter(Boolean)) {
+    if (/^ishchilar:?$/i.test(q)) { bolim = 'i'; continue; }
+    if (/^loyihalar:?$/i.test(q)) { bolim = 'l'; continue; }
+    const b = q.split('|').map(s => s.trim());
+    if (bolim === 'i') {
+      const rol = rolTop(b[1]);
+      if (!b[0] || !rol) { xato.push(q); continue; }
+      let x = baza.ishchilar.find(x => x.rol === rol && x.ism.toLowerCase() === b[0].toLowerCase());
+      if (!x) { x = { id: yangiId(), ism: b[0], rol }; baza.ishchilar.push(x); qoshildi++; }
+      if (b[2] && b[2].startsWith('@')) x.tg = b[2].slice(1);
+    } else if (bolim === 'l' && b[0]) {
+      let l = baza.loyihalar.find(l => l.nom.toLowerCase() === b[0].toLowerCase());
+      if (!l) { l = { id: yangiId(), nom: b[0], montajor: '', smm: '', dizayner: '' }; baza.loyihalar.push(l); qoshildi++; }
+      else yangilandi++;
+      for (const qism of b.slice(1)) {
+        const [r, ism] = qism.split(':').map(s => s.trim());
+        const rol = rolTop(r);
+        const x = rol && baza.ishchilar.find(x => x.rol === rol && x.ism.toLowerCase() === (ism || '').toLowerCase());
+        if (!x) { xato.push(`${b[0]}: ${qism}`); continue; }
+        l[MAYDON[rol]] = x.id;
+        if (rol === 'SMM') l.vositachi = /^vositachi$/i.test(r);
+      }
+    } else xato.push(q);
+  }
+  return { qoshildi, yangilandi, xato };
 }
 
 forma.onsubmit = async e => {
