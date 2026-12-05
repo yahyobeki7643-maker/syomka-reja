@@ -9,7 +9,7 @@
   /* Ranglar "Majlis_loyihalar_montajorlar.pdf" dan olingan */
   :root {
     --fon: #0c0e14; --karta: #151825; --matn: #eef0f6; --xira: #8b93b3; --chiziq: rgba(108, 115, 144, .35);
-    --pushti: #ff4f9a; --kok: #5fb7ff; --lavanda: #c9a8ff; --och-pushti: #ff7eb6;
+    --pushti: #ff4f9a; --kok: #5fb7ff; --lavanda: #c9a8ff; --och-pushti: #ff7eb6; --yashil: #3ddc97;
     --grad: linear-gradient(120deg, #8134af, #dd2a7b);
   }
   * { box-sizing: border-box; }
@@ -101,6 +101,14 @@
   .jadval select { min-width: 96px; }
   .jadval input:focus, .jadval select:hover, .jadval select:focus { border-color: var(--chiziq); background: var(--fon); outline: 0; }
   .jadval .nomi input { color: var(--pushti); font-weight: 800; }
+  /* Syomka kuni belgilangan, hali bajarilmagan loyiha */
+  .jadval tr.rejali td { background: rgba(61, 220, 151, .09); }
+  .jadval tr.rejali td.nomi { background: #142821; box-shadow: inset 4px 0 0 var(--yashil); }
+  .jadval tr.rejali .nomi input { color: var(--yashil); }
+  .syomka-sana { font-size: 11px; font-weight: 700; color: var(--yashil); padding: 0 4px 3px; white-space: nowrap; }
+  .syomka-sana.otgan { color: #ffb547; }
+  .izoh-qator { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--xira); margin: 2px 2px -2px; }
+  .nuqta { width: 10px; height: 10px; border-radius: 3px; background: var(--yashil); }
   .jadval .montajor select, .jadval .montajor b { color: var(--kok); }
   .jadval .smm select, .jadval .smm b { color: var(--lavanda); }
   .jadval .dizayner select, .jadval .dizayner b { color: var(--och-pushti); }
@@ -191,6 +199,26 @@ function sana(i) { const d = new Date(haftaBoshi); d.setDate(d.getDate() + i); r
 function qisqa(d) { return d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0'); }
 function tartib(r) { return r.sort((a, b) => a.vaqt.localeCompare(b.vaqt)); }
 
+function kalitlar() {
+  if (!bulut) return Promise.resolve(Object.keys(localStorage));
+  return new Promise((ok, xato) => bulut.getKeys((e, v) => e ? xato(e) : ok(v)));
+}
+// Loyiha nomi (kichik harfda) -> eng erta bajarilmagan syomka sanasi.
+// shortcut: 60 kundan eski rejalar hisobga olinmaydi; undan eskisi kerak bo'lsa chegarani surish kerak.
+async function rejaliLoyihalar() {
+  const chegara = kunKalit(new Date(Date.now() - 60 * 864e5));
+  const k = (await kalitlar()).filter(x => /^k_\d{4}-\d\d-\d\d$/.test(x) && x >= chegara).sort();
+  const nat = {};
+  for (let i = 0; i < k.length; i += 20) {
+    const bolak = k.slice(i, i + 20), v = await olish(bolak);
+    for (const kal of bolak) for (const r of (v[kal] ? JSON.parse(v[kal]) : [])) {
+      const nom = (r.loyiha || '').trim().toLowerCase();
+      if (!r.bajarildi && !(nom in nat)) nat[nom] = kal.slice(2);
+    }
+  }
+  return nat;
+}
+
 async function oqiKunlar(sanalar) {
   const kalitlar = sanalar.map(kunKalit);
   const v = await olish(kalitlar);
@@ -222,8 +250,10 @@ async function chiz() {
   main.className = { oy: 'oy', loyiha: 'royxat' }[rejim] || 'hafta';
 
   if (rejim === 'loyiha') {
+    const rejaliP = rejaliLoyihalar().catch(() => ({})); // o'qilmasa ham loyihalar chiqaversin
     try { await bazaOqi(); } catch (e) { ayt('Loyihalarni o‘qib bo‘lmadi: ' + e); return; }
-    if (n === navbat) chizLoyihalar(main);
+    const rejali = await rejaliP;
+    if (n === navbat) chizLoyihalar(main, rejali);
     return;
   }
 
@@ -315,7 +345,7 @@ function h(tag, props = {}, ...bolalar) {
 function yangiId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
 function saqlabChiz() { bazaYoz().then(ok => ok && chiz()); }
 
-function chizLoyihalar(main) {
+function chizLoyihalar(main, rejali = {}) {
   document.getElementById('hafta').textContent = `Loyihalar: ${baza.loyihalar.length} ta`;
   main.replaceChildren();
 
@@ -357,12 +387,22 @@ function chizLoyihalar(main) {
     };
     const vos = h('input', { type: 'checkbox', checked: !!l.vositachi });
     vos.onchange = () => { l.vositachi = vos.checked; saqlabChiz(); };
-    return h('tr', {}, td('nomi', nomInput),
+    const sanasi = rejali[l.nom.trim().toLowerCase()];
+    let belgi = '';
+    if (sanasi) {
+      const d = new Date(sanasi + 'T00:00');
+      const otgan = sanasi < sanaStr(new Date());
+      belgi = h('div', { className: 'syomka-sana' + (otgan ? ' otgan' : '') },
+        `${otgan ? '⚠' : '📅'} ${KUNLAR[(d.getDay() + 6) % 7].slice(0, 2)} ${qisqa(d)}`);
+    }
+    return h('tr', { className: sanasi ? 'rejali' : '' }, td('nomi', nomInput, belgi),
       td('smm', h('div', { className: 'yon' }, tanlov('SMM'), h('label', { className: 'belgi', title: 'SMM emas, vositachi' }, vos, 'vos.'))),
       td('montajor', tanlov('Montajor')), td('dizayner', tanlov('Dizayner')),
       td('amal', Object.assign(h('button', { title: 'Yuqoriga' }, '▲'), { onclick: surish(-1) }),
         Object.assign(h('button', { title: 'Pastga' }, '▼'), { onclick: surish(1) }), ochir));
   });
+  const soni = baza.loyihalar.filter(l => rejali[l.nom.trim().toLowerCase()]).length;
+  if (soni) main.append(h('div', { className: 'izoh-qator' }, h('span', { className: 'nuqta' }), `Syomka kuni belgilangan: ${soni} ta (✔ bosilgach rangi qaytadi)`));
   main.append(baza.loyihalar.length ? jadval(['Loyiha', 'SMM', 'Montajor', 'Dizayner', ''], loyihaQatorlari)
     : h('div', { className: 'bosh' }, 'Hali loyiha yo‘q'));
 
