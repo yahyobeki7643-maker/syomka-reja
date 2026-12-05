@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Syomka rejasi</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --fon: var(--tg-theme-secondary-bg-color, #f4f5f7);
+    --karta: var(--tg-theme-bg-color, #fff);
+    --matn: var(--tg-theme-text-color, #222);
+    --xira: var(--tg-theme-hint-color, #888);
+    --asosiy: var(--tg-theme-button-color, #2563eb);
+    --tugma-matn: var(--tg-theme-button-text-color, #fff);
+  }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: var(--fon); color: var(--matn); }
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; flex-wrap: wrap; }
+  #hafta { font-weight: 600; flex: 1; text-align: center; }
+  button { font-size: 15px; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; background: var(--karta); color: var(--matn); }
+  .asosiy { background: var(--asosiy); color: var(--tugma-matn); }
+  .tugmalar { display: flex; gap: 8px; padding: 0 12px 10px; }
+  .tugmalar button { flex: 1; }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; margin: 0 12px 12px; background: var(--karta); border-radius: 10px; }
+  /* 16px: iOS'da maydonga bosganda sahifa kattalashib ketmasligi uchun */
+  form input, form select { font-size: 16px; padding: 10px; border: 1px solid #ccc; border-radius: 8px; width: 100%; background: var(--karta); color: var(--matn); }
+  form input[name=loyiha], form input[name=vazifa], form button { grid-column: 1 / -1; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; padding: 0 12px 20px; }
+  .kun { background: var(--karta); border-radius: 10px; padding: 10px; }
+  .kun h2 { font-size: 15px; margin: 0 0 8px; display: flex; justify-content: space-between; }
+  .kun h2 small { color: var(--xira); font-weight: normal; }
+  .kun.bugun { outline: 2px solid var(--asosiy); }
+  .reja { border-left: 4px solid var(--asosiy); background: var(--fon); padding: 6px 8px; margin-bottom: 6px; border-radius: 4px; font-size: 14px; }
+  .reja.bajarildi { opacity: .5; text-decoration: line-through; border-color: #16a34a; }
+  .reja b { display: block; }
+  .reja .loyiha { color: var(--asosiy); font-size: 13px; }
+  .reja .amallar { margin-top: 6px; display: flex; gap: 6px; }
+  .reja .amallar button { font-size: 14px; padding: 4px 10px; border: 1px solid #ccc; }
+  .bosh { color: var(--xira); font-size: 13px; }
+  main.oy { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; padding: 0 4px 20px; }
+  .oy .sarlavha { text-align: center; font-weight: 600; font-size: 12px; color: var(--xira); }
+  .oy .kun { min-height: 70px; padding: 3px; cursor: pointer; font-size: 11px; overflow-wrap: anywhere; border-radius: 6px; }
+  .oy .kun.boshqa { opacity: .4; }
+  .oy .kun h2 { font-size: 12px; margin-bottom: 2px; }
+  .oy .qator { margin-bottom: 3px; padding: 2px 3px; background: var(--fon); border-left: 2px solid var(--asosiy); border-radius: 3px; line-height: 1.2; }
+  .oy .qator .loyiha { color: var(--asosiy); }
+  .oy .qator.bajarildi { text-decoration: line-through; opacity: .5; }
+</style>
+</head>
+<body>
+<header>
+  <button id="oldingi">◀</button>
+  <span id="hafta"></span>
+  <button id="keyingi">▶</button>
+</header>
+<div class="tugmalar">
+  <button id="buHafta">Bugun</button>
+  <button id="rejimBtn"></button>
+</div>
+
+<form id="forma">
+  <select name="kun" required></select>
+  <input name="vaqt" type="time" required>
+  <input name="loyiha" placeholder="Loyiha (qayerga)" required list="loyihalar">
+  <datalist id="loyihalar"></datalist>
+  <input name="vazifa" placeholder="Nima syomka qilinadi" required>
+  <button type="submit" class="asosiy">Qo'shish</button>
+</form>
+
+<main id="kunlar"></main>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+// Telegram ichida: CloudStorage (iPhone va Telegram Desktop'da bir xil). Tashqarida: shu brauzerning localStorage'i.
+const bulut = tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
+
+function olish(kalitlar) {
+  if (!bulut) return Promise.resolve(Object.fromEntries(kalitlar.map(k => [k, localStorage.getItem(k) || ''])));
+  return new Promise((ok, xato) => bulut.getItems(kalitlar, (e, v) => e ? xato(e) : ok(v)));
+}
+function saqla(k, v) {
+  if (!bulut) { localStorage.setItem(k, v); return Promise.resolve(); }
+  return new Promise((ok, xato) => bulut.setItem(k, v, e => e ? xato(e) : ok()));
+}
+function ayt(matn) { tg && tg.showAlert && bulut ? tg.showAlert(matn) : alert(matn); }
+function sora(matn) {
+  if (tg && tg.showConfirm && bulut) return new Promise(ok => tg.showConfirm(matn, ok));
+  return Promise.resolve(confirm(matn));
+}
+
+const KUNLAR = ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'];
+const OYLAR = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const forma = document.getElementById('forma');
+let haftaBoshi = dushanba(new Date());
+let oy = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let rejim = 'hafta';
+let tahrir = null; // {id, kalit}
+let navbat = 0;
+let kesh = {}; // oxirgi o'qilgan kunlar: kalit -> rejalar
+
+function dushanba(d) {
+  d = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  return d;
+}
+function sanaStr(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function kunKalit(d) { return 'k_' + sanaStr(d); } // CloudStorage kalitida ':' ishlatib bo'lmaydi
+function sana(i) { const d = new Date(haftaBoshi); d.setDate(d.getDate() + i); return d; }
+function qisqa(d) { return d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0'); }
+function tartib(r) { return r.sort((a, b) => a.vaqt.localeCompare(b.vaqt)); }
+
+async function oqiKunlar(sanalar) {
+  const kalitlar = sanalar.map(kunKalit);
+  const v = await olish(kalitlar);
+  kesh = {};
+  kalitlar.forEach(k => kesh[k] = v[k] ? JSON.parse(v[k]) : []);
+  return kesh;
+}
+
+function rejaEl(r, k, toliq) {
+  const el = document.createElement('div');
+  el.className = (toliq ? 'reja' : 'qator') + (r.bajarildi ? ' bajarildi' : '');
+  el.innerHTML = '<b></b> <span class="loyiha"></span><div class="vazifa"></div>' +
+    (toliq ? '<div class="amallar"><button data-a="ok">✔</button><button data-a="tahrir">✎</button><button data-a="ochir">✖</button></div>' : '');
+  el.querySelector('b').textContent = r.vaqt;
+  el.querySelector('.loyiha').textContent = (toliq ? '📍 ' : '') + r.loyiha;
+  el.querySelector('.vazifa').textContent = r.vazifa;
+  if (toliq) el.querySelector('.amallar').onclick = e => e.target.dataset.a && amal(e.target.dataset.a, r.id, k);
+  return el;
+}
+
+async function chiz() {
+  const n = ++navbat;
+  const oyda = rejim === 'oy';
+  forma.style.display = oyda ? 'none' : '';
+  document.getElementById('rejimBtn').textContent = oyda ? '🗓 Hafta' : '📅 Oy';
+  const main = document.getElementById('kunlar');
+  main.className = oyda ? 'oy' : '';
+
+  let kunlar = [];
+  if (oyda) {
+    document.getElementById('hafta').textContent = OYLAR[oy.getMonth()] + ' ' + oy.getFullYear();
+    const oxiri = new Date(oy.getFullYear(), oy.getMonth() + 1, 1);
+    for (const d = dushanba(oy); d < oxiri || d.getDay() !== 1; d.setDate(d.getDate() + 1)) kunlar.push(new Date(d));
+  } else {
+    document.getElementById('hafta').textContent = qisqa(sana(0)) + ' – ' + qisqa(sana(6)) + '.' + sana(6).getFullYear();
+    kunlar = KUNLAR.map((_, i) => sana(i));
+    const tanlangan = forma.kun.value;
+    forma.kun.innerHTML = kunlar.map((d, i) => `<option value="${sanaStr(d)}">${KUNLAR[i]} (${qisqa(d)})</option>`).join('');
+    if (kunlar.some(d => sanaStr(d) === tanlangan)) forma.kun.value = tanlangan;
+  }
+
+  let malumot;
+  try { malumot = await oqiKunlar(kunlar); }
+  catch (e) { ayt('Rejalarni o‘qib bo‘lmadi: ' + e); return; }
+  if (n !== navbat) return; // bu orada boshqa hafta/oy tanlangan
+
+  const bugun = sanaStr(new Date());
+  main.innerHTML = oyda ? ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'].map(k => `<div class="sarlavha">${k}</div>`).join('') : '';
+  kunlar.forEach((d, i) => {
+    const k = kunKalit(d);
+    const div = document.createElement('div');
+    div.className = 'kun' + (sanaStr(d) === bugun ? ' bugun' : '') + (oyda && d.getMonth() !== oy.getMonth() ? ' boshqa' : '');
+    div.innerHTML = oyda ? `<h2>${d.getDate()}</h2>` : `<h2>${KUNLAR[i]} <small>${qisqa(d)}</small></h2>`;
+    const rejalar = tartib(malumot[k]);
+    if (!oyda && !rejalar.length) div.insertAdjacentHTML('beforeend', '<div class="bosh">Reja yo‘q</div>');
+    rejalar.forEach(r => div.appendChild(rejaEl(r, k, !oyda)));
+    if (oyda) div.onclick = () => { haftaBoshi = dushanba(d); rejim = 'hafta'; chiz(); };
+    main.appendChild(div);
+  });
+}
+
+async function yozKun(k, rejalar) {
+  try { await saqla(k, JSON.stringify(rejalar)); return true; }
+  catch (e) { ayt('Saqlanmadi (' + e + '). Bir kunga juda ko‘p yoki uzun reja yozilgan bo‘lishi mumkin.'); return false; }
+}
+
+async function amal(a, id, k) {
+  const rejalar = kesh[k] || [];
+  const r = rejalar.find(x => x.id === id);
+  if (!r) return;
+  if (a === 'tahrir') {
+    tahrir = { id, kalit: k };
+    forma.kun.value = k.slice(2);
+    forma.vaqt.value = r.vaqt; forma.loyiha.value = r.loyiha; forma.vazifa.value = r.vazifa;
+    forma.querySelector('button').textContent = 'Saqlash';
+    forma.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  if (a === 'ok') r.bajarildi = !r.bajarildi;
+  if (a === 'ochir') { if (!(await sora('O‘chirilsinmi?'))) return; rejalar.splice(rejalar.indexOf(r), 1); }
+  if (await yozKun(k, rejalar)) chiz();
+}
+
+let loyihaNomlari = [];
+function datalist() { document.getElementById('loyihalar').innerHTML = loyihaNomlari.map(n => `<option value="${n.replace(/[&"<]/g, c => '&#' + c.charCodeAt(0) + ';')}">`).join(''); }
+olish(['loyihalar']).then(v => { loyihaNomlari = v.loyihalar ? JSON.parse(v.loyihalar) : []; datalist(); }).catch(() => {});
+
+forma.onsubmit = async e => {
+  e.preventDefault();
+  const btn = forma.querySelector('button');
+  btn.disabled = true;
+  const yangiK = 'k_' + forma.kun.value;
+  const qiymat = { vaqt: forma.vaqt.value, loyiha: forma.loyiha.value.trim(), vazifa: forma.vazifa.value.trim() };
+  try {
+    const v = await olish(tahrir && tahrir.kalit !== yangiK ? [yangiK, tahrir.kalit] : [yangiK]);
+    const yangiKun = v[yangiK] ? JSON.parse(v[yangiK]) : [];
+    if (tahrir) {
+      const eskiKun = tahrir.kalit === yangiK ? yangiKun : (v[tahrir.kalit] ? JSON.parse(v[tahrir.kalit]) : []);
+      const eski = eskiKun.find(x => x.id === tahrir.id);
+      if (eski) {
+        Object.assign(eski, qiymat);
+        if (eskiKun !== yangiKun) {
+          // boshqa kunga ko'chirish: avval yangi kunga yoz, keyin eskisidan olib tashla
+          yangiKun.push(eski);
+          if (!(await yozKun(yangiK, yangiKun))) return;
+          eskiKun.splice(eskiKun.indexOf(eski), 1);
+          if (!(await yozKun(tahrir.kalit, eskiKun))) return;
+        } else if (!(await yozKun(yangiK, yangiKun))) return;
+      }
+    } else {
+      yangiKun.push({ id: Date.now().toString(36), bajarildi: false, ...qiymat });
+      if (!(await yozKun(yangiK, yangiKun))) return;
+    }
+    if (!loyihaNomlari.includes(qiymat.loyiha)) {
+      loyihaNomlari = [qiymat.loyiha, ...loyihaNomlari].slice(0, 50);
+      saqla('loyihalar', JSON.stringify(loyihaNomlari)).catch(() => {});
+      datalist();
+    }
+    tahrir = null;
+    btn.textContent = "Qo'shish";
+    forma.vazifa.value = '';
+    chiz();
+  } catch (err) {
+    ayt('Xato: ' + err);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+function surish(n) {
+  if (rejim === 'oy') oy.setMonth(oy.getMonth() + n);
+  else haftaBoshi.setDate(haftaBoshi.getDate() + 7 * n);
+  tahrir = null;
+  forma.querySelector('button').textContent = "Qo'shish";
+  chiz();
+}
+document.getElementById('oldingi').onclick = () => surish(-1);
+document.getElementById('keyingi').onclick = () => surish(1);
+document.getElementById('buHafta').onclick = () => {
+  haftaBoshi = dushanba(new Date());
+  oy = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  chiz();
+};
+document.getElementById('rejimBtn').onclick = () => {
+  if (rejim === 'hafta') { rejim = 'oy'; oy = new Date(sana(3).getFullYear(), sana(3).getMonth(), 1); }
+  else rejim = 'hafta';
+  chiz();
+};
+
+chiz();
+</script>
+</body>
+</html>
