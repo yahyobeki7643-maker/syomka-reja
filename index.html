@@ -46,6 +46,16 @@
   .oy .qator { margin-bottom: 3px; padding: 2px 3px; background: var(--fon); border-left: 2px solid var(--asosiy); border-radius: 3px; line-height: 1.2; }
   .oy .qator .loyiha { color: var(--asosiy); }
   .oy .qator.bajarildi { text-decoration: line-through; opacity: .5; }
+  main.royxat { grid-template-columns: 1fr; }
+  main.royxat form { margin: 0; }
+  main.royxat h3 { margin: 10px 0 0; font-size: 16px; }
+  main.royxat label { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
+  main.royxat label span { width: 75px; color: var(--xira); }
+  main.royxat select { flex: 1; font-size: 16px; padding: 6px; border-radius: 8px; border: 1px solid #ccc; background: var(--karta); color: var(--matn); }
+  input.nom { font-size: 16px; font-weight: 600; border: 0; border-bottom: 1px dashed #ccc; background: transparent; color: var(--matn); width: 100%; padding: 4px 0; }
+  .kun .amallar { display: flex; gap: 6px; margin-top: 6px; }
+  .kun .amallar button { font-size: 14px; padding: 4px 10px; border: 1px solid #ccc; }
+  .izoh { color: var(--xira); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -57,6 +67,7 @@
 <div class="tugmalar">
   <button id="buHafta">Bugun</button>
   <button id="rejimBtn"></button>
+  <button id="loyihaBtn">👥 Loyihalar</button>
 </div>
 
 <form id="forma">
@@ -134,10 +145,17 @@ function rejaEl(r, k, toliq) {
 async function chiz() {
   const n = ++navbat;
   const oyda = rejim === 'oy';
-  forma.style.display = oyda ? 'none' : '';
-  document.getElementById('rejimBtn').textContent = oyda ? '🗓 Hafta' : '📅 Oy';
+  forma.style.display = rejim === 'hafta' ? '' : 'none';
+  document.getElementById('rejimBtn').textContent = rejim === 'hafta' ? '📅 Oy' : '🗓 Hafta';
+  ['oldingi', 'keyingi'].forEach(id => document.getElementById(id).style.visibility = rejim === 'loyiha' ? 'hidden' : '');
   const main = document.getElementById('kunlar');
-  main.className = oyda ? 'oy' : '';
+  main.className = { oy: 'oy', loyiha: 'royxat' }[rejim] || '';
+
+  if (rejim === 'loyiha') {
+    try { await bazaOqi(); } catch (e) { ayt('Loyihalarni o‘qib bo‘lmadi: ' + e); return; }
+    if (n === navbat) chizLoyihalar(main);
+    return;
+  }
 
   let kunlar = [];
   if (oyda) {
@@ -194,9 +212,109 @@ async function amal(a, id, k) {
   if (await yozKun(k, rejalar)) chiz();
 }
 
-let loyihaNomlari = [];
-function datalist() { document.getElementById('loyihalar').innerHTML = loyihaNomlari.map(n => `<option value="${n.replace(/[&"<]/g, c => '&#' + c.charCodeAt(0) + ';')}">`).join(''); }
-olish(['loyihalar']).then(v => { loyihaNomlari = v.loyihalar ? JSON.parse(v.loyihalar) : []; datalist(); }).catch(() => {});
+let loyihaNomlari = []; // reja formasida avval yozilgan nomlar
+// baza: o'zingiz boshqaradigan loyihalar va ishchilar. shortcut: bitta CloudStorage kalitida (~4000 belgi, ~40 loyiha), ko'paysa bo'lib saqlash kerak.
+let baza = { loyihalar: [], ishchilar: [] };
+const ROLLAR = ['Montajor', 'SMM'];
+
+function datalist() {
+  const nomlar = [...new Set([...baza.loyihalar.map(l => l.nom), ...loyihaNomlari])];
+  const list = document.getElementById('loyihalar');
+  list.replaceChildren(...nomlar.map(n => h('option', { value: n })));
+}
+async function bazaOqi() {
+  const v = await olish(['baza', 'loyihalar']);
+  baza = v.baza ? JSON.parse(v.baza) : { loyihalar: [], ishchilar: [] };
+  loyihaNomlari = v.loyihalar ? JSON.parse(v.loyihalar) : [];
+  datalist();
+}
+async function bazaYoz() {
+  try { await saqla('baza', JSON.stringify(baza)); datalist(); return true; }
+  catch (e) { ayt('Saqlanmadi (' + e + '). Loyihalar juda ko‘payib ketgan bo‘lishi mumkin.'); return false; }
+}
+bazaOqi().catch(() => {});
+
+function h(tag, props = {}, ...bolalar) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...bolalar);
+  return el;
+}
+function yangiId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+function saqlabChiz() { bazaYoz().then(ok => ok && chiz()); }
+
+function chizLoyihalar(main) {
+  document.getElementById('hafta').textContent = `Loyihalar: ${baza.loyihalar.length} ta`;
+  main.replaceChildren();
+  const ismi = id => (baza.ishchilar.find(i => i.id === id) || {}).ism;
+
+  // --- Loyihalar ---
+  const nom = h('input', { placeholder: 'Yangi loyiha nomi', required: true, style: 'grid-column: 1 / -1' });
+  const f1 = h('form', {}, nom, h('button', { type: 'submit', className: 'asosiy' }, "Loyiha qo'shish"));
+  f1.onsubmit = e => {
+    e.preventDefault();
+    baza.loyihalar.push({ id: yangiId(), nom: nom.value.trim(), montajor: '', smm: '' });
+    saqlabChiz();
+  };
+  main.append(f1);
+  if (!baza.loyihalar.length) main.append(h('div', { className: 'bosh' }, 'Hali loyiha yo‘q'));
+
+  baza.loyihalar.forEach((l, i) => {
+    const nomInput = h('input', { className: 'nom', value: l.nom });
+    nomInput.onchange = () => { if (nomInput.value.trim()) { l.nom = nomInput.value.trim(); saqlabChiz(); } };
+    const tanlov = rol => {
+      const maydon = rol === 'SMM' ? 'smm' : 'montajor';
+      const s = h('select', {}, h('option', { value: '' }, '— tanlanmagan —'),
+        ...baza.ishchilar.filter(x => x.rol === rol).map(x => h('option', { value: x.id, selected: x.id === l[maydon] }, x.ism)));
+      s.onchange = () => { l[maydon] = s.value; saqlabChiz(); };
+      return h('label', {}, h('span', {}, rol), s);
+    };
+    const surish = d => () => {
+      const j = i + d;
+      if (j < 0 || j >= baza.loyihalar.length) return;
+      [baza.loyihalar[i], baza.loyihalar[j]] = [baza.loyihalar[j], baza.loyihalar[i]];
+      saqlabChiz();
+    };
+    const ochir = h('button', {}, '✖');
+    ochir.onclick = async () => {
+      if (!(await sora(`"${l.nom}" loyihasi o‘chirilsinmi? Kalendardagi rejalar qoladi.`))) return;
+      baza.loyihalar.splice(i, 1);
+      saqlabChiz();
+    };
+    main.append(h('div', { className: 'kun' }, nomInput, tanlov('Montajor'), tanlov('SMM'),
+      h('div', { className: 'amallar' }, Object.assign(h('button', {}, '▲'), { onclick: surish(-1) }),
+        Object.assign(h('button', {}, '▼'), { onclick: surish(1) }), ochir)));
+  });
+
+  // --- Ishchilar ---
+  main.append(h('h3', {}, `Ishchilar: ${baza.ishchilar.length} ta`));
+  const ism = h('input', { placeholder: 'Ismi', required: true });
+  const rol = h('select', {}, ...ROLLAR.map(r => h('option', { value: r }, r)));
+  const f2 = h('form', {}, ism, rol, h('button', { type: 'submit', className: 'asosiy' }, "Ishchi qo'shish"));
+  f2.onsubmit = e => {
+    e.preventDefault();
+    baza.ishchilar.push({ id: yangiId(), ism: ism.value.trim(), rol: rol.value });
+    saqlabChiz();
+  };
+  main.append(f2);
+
+  baza.ishchilar.forEach((x, i) => {
+    const maydon = x.rol === 'SMM' ? 'smm' : 'montajor';
+    const uning = baza.loyihalar.filter(l => l[maydon] === x.id).map(l => l.nom);
+    const ismInput = h('input', { className: 'nom', value: x.ism });
+    ismInput.onchange = () => { if (ismInput.value.trim()) { x.ism = ismInput.value.trim(); saqlabChiz(); } };
+    const ochir = h('button', {}, '✖');
+    ochir.onclick = async () => {
+      if (!(await sora(`${x.ism} o‘chirilsinmi? Uning loyihalari "tanlanmagan" bo‘lib qoladi.`))) return;
+      baza.loyihalar.forEach(l => { if (l[maydon] === x.id) l[maydon] = ''; });
+      baza.ishchilar.splice(i, 1);
+      saqlabChiz();
+    };
+    main.append(h('div', { className: 'kun' }, ismInput,
+      h('div', { className: 'izoh' }, `${x.rol} · ${uning.length} ta loyiha`),
+      h('div', {}, uning.length ? uning.join(', ') : 'Loyiha biriktirilmagan'),
+      h('div', { className: 'amallar' }, ochir)));
+  });
+}
 
 forma.onsubmit = async e => {
   e.preventDefault();
@@ -259,6 +377,7 @@ document.getElementById('rejimBtn').onclick = () => {
   else rejim = 'hafta';
   chiz();
 };
+document.getElementById('loyihaBtn').onclick = () => { rejim = 'loyiha'; chiz(); };
 
 chiz();
 </script>
