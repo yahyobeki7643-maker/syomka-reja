@@ -556,7 +556,68 @@ document.getElementById('plus').onclick = () => {
   forma.vaqt.focus();
 };
 
-chiz();
+// --- Botdan kelgan ovozli topshiriq: ?ovoz=<matn> ---
+// Matndan kun, vaqt va loyihani ajratadi. shortcut: oddiy qoidalar bilan; tushunmagan joyini formada qo'lda to'g'rilaysiz.
+const SONLAR = [["o'n ikki", 12], ["o'n bir", 11], ["o'n", 10], ["to'qqiz", 9], ['sakkiz', 8], ['yetti', 7], ['olti', 6], ['besh', 5], ["to'rt", 4], ['uch', 3], ['ikki', 2], ['bir', 1]];
+function tozala(s) { return s.toLowerCase().replace(/[ʻʼ’‘`´]/g, "'").replace(/[_\-.,!?;]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function tahlil(asl, bugun, nomlar) {
+  let m = ' ' + tozala(asl) + ' ';
+  const ol = re => { const t = m.match(re); if (t) m = m.replace(t[0], ' '); return t; };
+  // Vaqt
+  let soat = null, daq = 0, t;
+  const sonRe = '(\\d{1,2}|' + SONLAR.map(s => s[0]).join('|') + ')';
+  if ((t = ol(/\b(\d{1,2}):(\d{2})\b/))) { soat = +t[1]; daq = +t[2]; }
+  else if ((t = ol(new RegExp('\\bsoat ' + sonRe + "[a-z']*( yarim[a-z]*)?")) || ol(new RegExp('\\b(\\d{1,2}) ?(?:da|ga)\\b( yarim[a-z]*)?')))) {
+    soat = /\d/.test(t[1]) ? +t[1] : SONLAR.find(s => s[0] === t[1])[1];
+    if (t[2]) daq = 30;
+  }
+  if (soat !== null) {
+    if (/kech|tushdan keyin|kunduz/.test(m) && soat < 12) soat += 12;
+    else if (!/ertalab|tong/.test(m) && soat >= 1 && soat <= 7) soat += 12; // syomka tunda bo'lmaydi
+  }
+  // Kun
+  let kun = null;
+  const nisbiy = { 'bugun': 0, 'ertaga': 1, 'indinga': 2, 'indin': 2 };
+  if ((t = ol(/\b(bugun|ertaga|indinga|indin)[a-z]*/))) { kun = new Date(bugun); kun.setDate(kun.getDate() + nisbiy[t[1]]); }
+  else if ((t = ol(/\b(\d{1,2}) ?(yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|sentyabr|oktabr|oktyabr|noyabr|dekabr)[a-z]*/))) {
+    const oyi = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sent', 'okt', 'noyabr', 'dekabr'].findIndex(o => t[2].startsWith(o));
+    kun = new Date(bugun.getFullYear(), oyi, +t[1]);
+    if (kun < new Date(bugun.getFullYear(), bugun.getMonth(), bugun.getDate() - 7)) kun.setFullYear(kun.getFullYear() + 1);
+  } else if ((t = ol(/\b(dushanba|seshanba|chorshanba|payshanba|juma|shanba|yakshanba)[a-z]*( kuni)?/))) {
+    const i = KUNLAR.findIndex(k => k.toLowerCase() === t[1]);
+    kun = new Date(bugun.getFullYear(), bugun.getMonth(), bugun.getDate() + (i - (bugun.getDay() + 6) % 7 + 7) % 7);
+    if (/\b(keyingi|kelasi) hafta/.test(m)) kun.setDate(kun.getDate() + 7);
+  }
+  ol(/\b(keyingi|kelasi) hafta[a-z]*/);
+  ol(/\b(ertalab|kechqurun|kechki|tushdan keyin|kunduzi)\b/);
+  // Loyiha: ro'yxatdagi eng uzun mos nom
+  let loyiha = '';
+  for (const nom of nomlar) {
+    const n = tozala(nom);
+    if (n && n.length > tozala(loyiha).length && m.includes(' ' + n)) loyiha = nom;
+  }
+  if (loyiha) m = m.replace(new RegExp(' ' + tozala(loyiha).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "[a-z']*"), ' ');
+  const vazifa = m.replace(/\s+/g, ' ').trim().replace(/^(ga|da|uchun|ning|ni)\b\s*/, '');
+  const vaqt = soat === null ? '' : String(soat).padStart(2, '0') + ':' + String(daq).padStart(2, '0');
+  return { kun, vaqt, loyiha, vazifa: vazifa ? vazifa[0].toUpperCase() + vazifa.slice(1) : '' };
+}
+
+async function boshla() {
+  const ovoz = new URLSearchParams(location.search).get('ovoz');
+  if (!ovoz) return chiz();
+  try { await bazaOqi(); } catch (e) {}
+  const r = tahlil(ovoz, new Date(), [...baza.loyihalar.map(l => l.nom), ...loyihaNomlari]);
+  const kun = r.kun || new Date();
+  haftaBoshi = dushanba(kun);
+  await chiz();
+  forma.kun.value = sanaStr(kun);
+  forma.vaqt.value = r.vaqt; forma.loyiha.value = r.loyiha; forma.vazifa.value = r.vazifa || ovoz;
+  forma.hidden = false;
+  history.replaceState(null, '', location.pathname + location.hash); // qayta ochilganda forma yana chiqmasin
+  const yoq = [!r.kun && 'kun', !r.vaqt && 'vaqt', !r.loyiha && 'loyiha'].filter(Boolean);
+  if (yoq.length) ayt('Tushunilmadi: ' + yoq.join(', ') + '. Formada to‘ldirib, «Qo‘shish»ni bosing.');
+}
+boshla();
 </script>
 </body>
 </html>
