@@ -602,11 +602,30 @@ function tahlil(asl, bugun, nomlar) {
   return { kun, vaqt, loyiha, vazifa: vazifa ? vazifa[0].toUpperCase() + vazifa.slice(1) : '' };
 }
 
+// Gemini aytgan nomni ro'yxatdagi nomga moslaydi ("bek qayumov" -> "Bek_kayumov" kabi farqlar bo'sh joysiz solishtiriladi)
+function moslash(nom, nomlar) {
+  const q = s => tozala(s).replace(/[\s']/g, '').replace(/[qc]/g, 'k');
+  const n = q(nom);
+  if (!n) return '';
+  const ichida = nomlar.filter(x => q(x) && n.includes(q(x))).sort((a, b) => q(b).length - q(a).length);
+  if (ichida.length) return ichida[0]; // aytilgan nom ichida ro'yxatdagi nom bor (eng uzuni)
+  const qisqasi = nomlar.filter(x => q(x).includes(n));
+  return qisqasi.length === 1 ? qisqasi[0] : ''; // "Dialab" ikki loyihaga mos kelsa, tanlamaydi
+}
+
 async function boshla() {
-  const ovoz = new URLSearchParams(location.search).get('ovoz');
+  const q = new URLSearchParams(location.search);
+  const ovoz = q.get('ovoz');
   if (!ovoz) return chiz();
   try { await bazaOqi(); } catch (e) {}
-  const r = tahlil(ovoz, new Date(), [...baza.loyihalar.map(l => l.nom), ...loyihaNomlari]);
+  const nomlar = [...baza.loyihalar.map(l => l.nom), ...loyihaNomlari];
+  const r = tahlil(ovoz, new Date(), nomlar);
+  // Bulutdagi bot (Gemini) ajratganlari bo'lsa, o'shalar ustun
+  const k = q.get('k') && new Date(q.get('k') + 'T00:00');
+  if (k && !isNaN(k)) r.kun = k;
+  if (/^\d\d:\d\d$/.test(q.get('v') || '')) r.vaqt = q.get('v');
+  if (q.get('z')) r.vazifa = q.get('z');
+  if (q.get('l')) r.loyiha = moslash(q.get('l'), nomlar) || r.loyiha || q.get('l');
   const kun = r.kun || new Date();
   haftaBoshi = dushanba(kun);
   await chiz();
