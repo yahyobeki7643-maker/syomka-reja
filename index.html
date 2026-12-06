@@ -610,7 +610,19 @@ function moslash(nom, nomlar) {
   const ichida = nomlar.filter(x => q(x) && n.includes(q(x))).sort((a, b) => q(b).length - q(a).length);
   if (ichida.length) return ichida[0]; // aytilgan nom ichida ro'yxatdagi nom bor (eng uzuni)
   const qisqasi = nomlar.filter(x => q(x).includes(n));
-  return qisqasi.length === 1 ? qisqasi[0] : ''; // "Dialab" ikki loyihaga mos kelsa, tanlamaydi
+  if (qisqasi.length) return qisqasi.length === 1 ? qisqasi[0] : ''; // "Dialab" ikki loyihaga mos kelsa, tanlamaydi
+  // Ovoz noto'g'ri eshitilgan bo'lsa ("Jalab uz" -> "Dialab uz"): harflar farqi nomning ~1/3 qismidan kam bo'lsa
+  const farq = (a, b) => {
+    let o = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) {
+      const y = [i];
+      for (let j = 1; j <= b.length; j++) y[j] = Math.min(o[j] + 1, y[j - 1] + 1, o[j - 1] + (a[i - 1] !== b[j - 1]));
+      o = y;
+    }
+    return o[b.length];
+  };
+  const baho = nomlar.map(x => [x, farq(n, q(x)) / Math.max(n.length, q(x).length)]).sort((a, b) => a[1] - b[1]);
+  return baho.length && baho[0][1] <= 0.34 && (baho.length < 2 || baho[1][1] - baho[0][1] > 0.1) ? baho[0][0] : '';
 }
 
 async function boshla() {
