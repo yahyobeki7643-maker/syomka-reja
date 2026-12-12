@@ -101,6 +101,21 @@
   .jadval select { min-width: 96px; }
   .jadval input:focus, .jadval select:hover, .jadval select:focus { border-color: var(--chiziq); background: var(--fon); outline: 0; }
   .jadval .nomi input { color: var(--pushti); font-weight: 800; }
+  /* Oylik */
+  .oylik-jami { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 800; }
+  .oylik-jami span { padding: 6px 10px; border-radius: 10px; background: var(--karta); border: 1px solid var(--chiziq); }
+  .oylik-jami .kutilmoqda { color: #ffb547; } .oylik-jami .muddat { color: #ff5a5a; } .oylik-jami .oldim { color: var(--yashil); }
+  .jadval td.nomi small { color: var(--xira); font-size: 11px; }
+  .jadval td.nomi b { display: inline-block; padding: 5px 4px; color: var(--matn); }
+  .jadval .son input { width: 52px; }
+  .jadval .holatcell select { min-width: 150px; }
+  .jadval input[type=date] { min-width: 128px; color: var(--kok); }
+  .jadval tr.kutilmoqda .holatcell select { color: #ffb547; }
+  .jadval tr.oldim td { background: rgba(61, 220, 151, .08); } .jadval tr.oldim td.nomi { background: #142821; }
+  .jadval tr.oldim .holatcell select, .jadval tr.oldim td.nomi b { color: var(--yashil); }
+  .jadval tr.muddat td.nomi { box-shadow: inset 4px 0 0 #ff5a5a; } .jadval tr.muddat .holatcell select { color: #ff5a5a; }
+  .jadval tr.ishlamadim, .jadval tr.yopildi, .jadval tr.bosh { opacity: .5; }
+  .tablar button { min-width: 0; }
   /* Syomka kuni belgilangan, hali bajarilmagan loyiha */
   .jadval tr.rejali td { background: rgba(61, 220, 151, .09); }
   .jadval tr.rejali td.nomi { background: #142821; box-shadow: inset 4px 0 0 var(--yashil); }
@@ -144,6 +159,7 @@
   <button data-r="hafta">Hafta</button>
   <button data-r="oy">Oy</button>
   <button data-r="loyiha">Loyihalar</button>
+  <button data-r="oylik">Oylik</button>
 </nav>
 
 <form id="forma" hidden>
@@ -247,7 +263,14 @@ async function chiz() {
   if (rejim !== 'hafta') forma.hidden = true;
   ['oldingi', 'keyingi', 'buHafta'].forEach(id => document.getElementById(id).style.visibility = rejim === 'loyiha' ? 'hidden' : '');
   const main = document.getElementById('kunlar');
-  main.className = { oy: 'oy', loyiha: 'royxat' }[rejim] || 'hafta';
+  main.className = { oy: 'oy', loyiha: 'royxat', oylik: 'royxat' }[rejim] || 'hafta';
+
+  if (rejim === 'oylik') {
+    document.getElementById('hafta').textContent = OYLAR[oy.getMonth()] + ' ' + oy.getFullYear() + ' oyligi';
+    try { oylik = await oylikSorov('GET'); } catch (e) { if (n === navbat) main.replaceChildren(h('div', { className: 'bosh' }, 'Oylik o‘qilmadi: ' + e.message)); return; }
+    if (n === navbat) chizOylik(main);
+    return;
+  }
 
   if (rejim === 'loyiha') {
     const rejaliP = rejaliLoyihalar().catch(() => ({})); // o'qilmasa ham loyihalar chiqaversin
@@ -349,9 +372,6 @@ function chizLoyihalar(main, rejali = {}) {
   document.getElementById('hafta').textContent = `Loyihalar: ${baza.loyihalar.length} ta`;
   main.replaceChildren();
 
-  const jadval = (sarlavhalar, qatorlar) => h('div', { className: 'qobiq' }, h('table', { className: 'jadval' },
-    h('thead', {}, h('tr', {}, ...sarlavhalar.map(t => h('th', {}, t)))), h('tbody', {}, ...qatorlar)));
-  const td = (cls, ...ichi) => h('td', { className: cls }, ...ichi);
 
   // --- Loyihalar ---
   const nom = h('input', { placeholder: 'Yangi loyiha nomi', required: true });
@@ -530,7 +550,7 @@ forma.onsubmit = async e => {
 };
 
 function surish(n) {
-  if (rejim === 'oy') oy.setMonth(oy.getMonth() + n);
+  if (rejim === 'oy' || rejim === 'oylik') oy.setMonth(oy.getMonth() + n);
   else haftaBoshi.setDate(haftaBoshi.getDate() + 7 * n);
   tahrir = null;
   forma.querySelector('button').textContent = "Qo'shish";
@@ -544,7 +564,7 @@ document.getElementById('buHafta').onclick = () => {
   chiz();
 };
 document.querySelectorAll('.tablar button').forEach(b => b.onclick = () => {
-  if (b.dataset.r === 'oy' && rejim === 'hafta') oy = new Date(sana(3).getFullYear(), sana(3).getMonth(), 1);
+  if ((b.dataset.r === 'oy' || b.dataset.r === 'oylik') && rejim === 'hafta') oy =new Date(sana(3).getFullYear(), sana(3).getMonth(), 1);
   rejim = b.dataset.r;
   chiz();
 });
@@ -555,6 +575,84 @@ document.getElementById('plus').onclick = () => {
   forma.hidden = false;
   forma.vaqt.focus();
 };
+
+// --- Oylik: ma'lumot bulutdagi botda (Cloudflare KV), shuning uchun bot ovozdan o'zi yoza oladi ---
+const OYLIK_API = 'https://syomka-bot.syomka-bot-cf.workers.dev/api/oylik';
+const HOLATLAR = [['kutilmoqda', '⏳ Olishim kerak'], ['oldim', '✅ Oldim'], ['ishlamadim', '➖ Ishlamadim'], ['yopildi', '⛔ Yopildi']];
+let oylik = { loyihalar: [], oylar: {} };
+async function oylikSorov(metod, body) {
+  if (!tg || !tg.initData) throw new Error('oylik faqat Telegram ichida ochiladi');
+  const r = await fetch(OYLIK_API, { method: metod, body: body && JSON.stringify(body),
+    headers: { 'content-type': 'application/json', 'x-init-data': tg.initData } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.xato || 'server ' + r.status);
+  return j;
+}
+
+function chizOylik(main) {
+  const kalit = oy.getFullYear() + '-' + String(oy.getMonth() + 1).padStart(2, '0');
+  const yoz = oylik.oylar[kalit] || {};
+  const bugun = sanaStr(new Date());
+  const muddat = y => y && y.holat === 'kutilmoqda' && y.yopilish && y.yopilish <= bugun;
+  const sanoq = hol => Object.values(yoz).filter(y => y.holat === hol).length;
+  main.replaceChildren();
+
+  main.append(h('div', { className: 'oylik-jami' },
+    h('span', { className: 'kutilmoqda' }, `⏳ Olishim kerak: ${sanoq('kutilmoqda')}`),
+    h('span', { className: 'muddat' }, `⚠ Vaqti keldi: ${Object.values(yoz).filter(muddat).length}`),
+    h('span', { className: 'oldim' }, `✅ Oldim: ${sanoq('oldim')}`)));
+
+  // Tartib: avval olinmaganlar (yopilish sanasi bo'yicha), keyin olinganlar, keyin qolganlari
+  const navbatda = { kutilmoqda: 0, oldim: 1, '': 2, ishlamadim: 3, yopildi: 4 };
+  const royxat = [...oylik.loyihalar].sort((a, b) => {
+    const ya = yoz[a.nom] || {}, yb = yoz[b.nom] || {};
+    return (navbatda[ya.holat || ''] - navbatda[yb.holat || '']) || (ya.yopilish || '9').localeCompare(yb.yopilish || '9');
+  });
+
+  const qatorlar = royxat.map(l => {
+    const tr = h('tr');
+    const y = yoz[l.nom];
+    const rang = () => { const v = yoz[l.nom]; tr.className = (v ? v.holat : 'bosh') + (muddat(v) ? ' muddat' : ''); };
+    const saqla = async (maydon, qiymat) => {
+      try {
+        oylik = await oylikSorov('POST', { amal: 'yoz', oy: kalit, nom: l.nom, yozuv: { [maydon]: qiymat } });
+        Object.assign(yoz, oylik.oylar[kalit]);
+        rang();
+      } catch (e) { ayt('Saqlanmadi: ' + e.message); }
+    };
+    const maydon = (nom, props = {}) => {
+      const el = h('input', { value: (y && y[nom]) || '', ...props });
+      el.onchange = () => saqla(nom, el.value.trim());
+      return el;
+    };
+    const holat = h('select', {}, ...(y ? [] : [h('option', { value: '', selected: true, disabled: true }, '— yozilmagan')]),
+      ...HOLATLAR.map(([v, t]) => h('option', { value: v, selected: y && y.holat === v }, t)));
+    holat.onchange = () => saqla('holat', holat.value);
+    tr.append(td('nomi', h('b', {}, l.nom), l.ish ? h('small', {}, ' ' + l.ish) : ''),
+      td('holatcell', holat), td('', maydon('summa', { placeholder: 'summa' })),
+      td('', maydon('boshlanish', { type: 'date' })), td('', maydon('yopilish', { type: 'date', title: 'Pul olish / yopilish sanasi' })),
+      td('', maydon('shart', { placeholder: 'shart' })), td('son', maydon('qoyilgan', { inputMode: 'numeric', placeholder: '0' })),
+      td('', maydon('izoh', { placeholder: 'izoh' })));
+    rang();
+    return tr;
+  });
+  main.append(oylik.loyihalar.length ? jadval(['Loyiha', 'Holat', 'Summa', 'Boshlandi', 'Yopiladi', 'Shart', 'Qo‘yildi', 'Izoh'], qatorlar)
+    : h('div', { className: 'bosh' }, 'Hali loyiha yo‘q'));
+
+  const nom = h('input', { placeholder: 'Yangi loyiha (oylik uchun)', required: true });
+  const f = h('form', { className: 'qosh' }, nom, h('button', { type: 'submit', className: 'asosiy', title: "Loyiha qo'shish" }, '+'));
+  f.onsubmit = async e => {
+    e.preventDefault();
+    try { oylik = await oylikSorov('POST', { amal: 'loyiha', nom: nom.value.trim() }); chizOylik(main); }
+    catch (err) { ayt('Qo‘shilmadi: ' + err.message); }
+  };
+  main.append(f, h('div', { className: 'bosh' }, '🎙 Botga ayting: «Faxr gold dekabr oyligini oldim, 3 million» yoki «Yangi loyiha: Muslim gold, montaj»'));
+}
+function jadval(sarlavhalar, qatorlar) {
+  return h('div', { className: 'qobiq' }, h('table', { className: 'jadval' },
+    h('thead', {}, h('tr', {}, ...sarlavhalar.map(t => h('th', {}, t)))), h('tbody', {}, ...qatorlar)));
+}
+function td(cls, ...ichi) { return h('td', { className: cls }, ...ichi); }
 
 // --- Botdan kelgan ovozli topshiriq: ?ovoz=<matn> ---
 // Matndan kun, vaqt va loyihani ajratadi. shortcut: oddiy qoidalar bilan; tushunmagan joyini formada qo'lda to'g'rilaysiz.
@@ -628,6 +726,12 @@ function moslash(nom, nomlar) {
 async function boshla() {
   const q = new URLSearchParams(location.search);
   const ovoz = q.get('ovoz');
+  if (q.get('bolim') === 'oylik') { // botdagi "💰 Oylikni ochish" tugmasi
+    rejim = 'oylik';
+    const [y, m] = (q.get('oy') || '').split('-').map(Number);
+    if (y && m) oy = new Date(y, m - 1, 1);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
   if (!ovoz) return chiz();
   try { await bazaOqi(); } catch (e) {}
   const nomlar = [...baza.loyihalar.map(l => l.nom), ...loyihaNomlari];
