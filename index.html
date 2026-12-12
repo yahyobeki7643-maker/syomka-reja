@@ -176,7 +176,11 @@
 
 <script>
 const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
+if (tg) {
+  tg.ready(); tg.expand();
+  // pastga tortganda (sahifani tepaga qaytarish) mini app yopilib ketmasin; Telegram 7.7+
+  if (tg.isVersionAtLeast && tg.isVersionAtLeast('7.7')) tg.disableVerticalSwipes();
+}
 // Telegram ichida: CloudStorage (iPhone va Telegram Desktop'da bir xil). Tashqarida: shu brauzerning localStorage'i.
 const bulut = tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
 
